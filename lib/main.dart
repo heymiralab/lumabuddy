@@ -1,121 +1,149 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const LumaApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class LumaApp extends StatelessWidget {
+  const LumaApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: PetScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class PetScreen extends StatefulWidget {
+  const PetScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<PetScreen> createState() => _PetScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _PetScreenState extends State<PetScreen> {
+  int hunger = 80;
+  int mood = 80;
+  int energy = 80;
+  DateTime lastUpdate = DateTime.now();
 
-  void _incrementCounter() {
+  @override
+  void initState() {
+    super.initState();
+    loadData();
+  }
+
+  Future<void> loadData() async {
+    final prefs = await SharedPreferences.getInstance();
+    hunger = prefs.getInt('hunger') ?? 80;
+    mood = prefs.getInt('mood') ?? 80;
+    energy = prefs.getInt('energy') ?? 80;
+    lastUpdate =
+        DateTime.tryParse(prefs.getString('lastUpdate') ?? '') ??
+            DateTime.now();
+
+    applyDecay();
+  }
+
+  void applyDecay() {
+    final now = DateTime.now();
+    final minutes = now.difference(lastUpdate).inMinutes;
+
+    if (minutes > 10) {
+      final decay = minutes ~/ 10;
+      hunger -= decay * 2;
+      mood -= decay * 1;
+      energy -= decay * 1;
+    }
+
+    hunger = hunger.clamp(0, 100);
+    mood = mood.clamp(0, 100);
+    energy = energy.clamp(0, 100);
+
+    lastUpdate = now;
+    saveData();
+  }
+
+  Future<void> saveData() async {
+    final prefs = await SharedPreferences.getInstance();
+    prefs.setInt('hunger', hunger);
+    prefs.setInt('mood', mood);
+    prefs.setInt('energy', energy);
+    prefs.setString('lastUpdate', lastUpdate.toIso8601String());
+  }
+
+  void feed() {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      hunger += 15;
+      hunger = hunger.clamp(0, 100);
+      saveData();
     });
+  }
+
+  void play() {
+    setState(() {
+      mood += 15;
+      energy -= 5;
+      energy = energy.clamp(0, 100);
+      saveData();
+    });
+  }
+
+  void sleep() {
+    setState(() {
+      energy += 20;
+      energy = energy.clamp(0, 100);
+      saveData();
+    });
+  }
+
+  String getEmoji() {
+    if (hunger < 20 || mood < 20) return "😢";
+    if (hunger > 80 && mood > 80) return "✨";
+    return "🫧";
+  }
+
+  Widget statBar(String label, int value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("$label: $value"),
+        LinearProgressIndicator(value: value / 100),
+        const SizedBox(height: 10),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    applyDecay();
+
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      appBar: AppBar(title: const Text("LumaBuddy")),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            Text(getEmoji(), style: const TextStyle(fontSize: 80)),
+            const SizedBox(height: 20),
+            statBar("Hunger", hunger),
+            statBar("Mood", mood),
+            statBar("Energy", energy),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                ElevatedButton(onPressed: feed, child: const Text("Feed")),
+                ElevatedButton(onPressed: play, child: const Text("Play")),
+                ElevatedButton(onPressed: sleep, child: const Text("Sleep")),
+              ],
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
